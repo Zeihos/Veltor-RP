@@ -53,6 +53,11 @@ new gOrgInviteUntil[MAX_PLAYERS];
 new gLastOrgTreasury[MAX_PLAYERS];
 new gLastOrgInvite[MAX_PLAYERS];
 new gOrgInviter[MAX_PLAYERS][MAX_PLAYER_NAME+1];
+new gFaction[MAX_PLAYERS];
+new gFactionRank[MAX_PLAYERS];
+new bool:gFactionDuty[MAX_PLAYERS];
+new gFactionVehicle[MAX_PLAYERS];
+new gLastFactionCar[MAX_PLAYERS];
 new gPlayerName[MAX_PLAYERS][MAX_PLAYER_NAME + 1];
 
 stock bool:DigitsOnly(const value[])
@@ -70,6 +75,7 @@ stock bool:DigitsOnly(const value[])
 #include "veltor_inventory.inc"
 #include "veltor_organizations.inc"
 #include "veltor_org_management.inc"
+#include "veltor_factions.inc"
 
 stock LoadWorkCooldown(playerid)
 {
@@ -166,6 +172,11 @@ stock InitPlayer(playerid)
     gLastOrgTreasury[playerid] = 0;
     gLastOrgInvite[playerid] = 0;
     gOrgInviter[playerid][0] = EOS;
+    gFaction[playerid] = 0;
+    gFactionRank[playerid] = 0;
+    gFactionDuty[playerid] = false;
+    gFactionVehicle[playerid] = 0;
+    gLastFactionCar[playerid] = 0;
     GetPlayerName(playerid, gPlayerName[playerid], MAX_PLAYER_NAME + 1);
     return 1;
 }
@@ -218,6 +229,12 @@ stock FinishAuth(playerid)
     if (!OrgLoadMember(playerid))
     {
         SendClientMessage(playerid, C_RED, "Organization database unavailable. Please reconnect later.");
+        Kick(playerid);
+        return 0;
+    }
+    if (!FactionLoadMember(playerid))
+    {
+        SendClientMessage(playerid,C_RED,"Faction database unavailable. Please reconnect.");
         Kick(playerid);
         return 0;
     }
@@ -283,6 +300,12 @@ public OnGameModeInit()
         return 0;
     }
     db_free_result(r);
+    if (!FactionInitDB())
+    {
+        print("[VELTOR] Cannot initialize faction tables");
+        db_close(gDb);
+        return 0;
+    }
     if (!InitOrganizationDB() || !OrgManagementInit())
     {
         print("[VELTOR] Cannot initialize organizations, deputies or treasury");
@@ -361,6 +384,8 @@ public OnPlayerDisconnect(playerid, reason)
     #pragma unused reason
     SaveUser(playerid);
     CancelJobShift(playerid);
+    FactionReturnVehicle(playerid);
+    gFactionDuty[playerid] = false;
     gInsideHouse[playerid] = 0;
     if (gCarId[playerid] != 0) DestroyVehicle(gCarId[playerid]);
     gCarId[playerid] = 0;
@@ -375,6 +400,7 @@ public OnPlayerDisconnect(playerid, reason)
 public OnPlayerStateChange(playerid, PLAYER_STATE:newstate, PLAYER_STATE:oldstate)
 {
     #pragma unused oldstate
+    FactionCheckVehicleEntry(playerid,newstate);
     if (gAuthed[playerid]) OnPlayerVehicleStateChange(playerid, newstate);
     return 1;
 }
@@ -383,6 +409,7 @@ public OnVehicleDeath(vehicleid, killerid)
 {
     #pragma unused killerid
     OnOwnedVehicleDeath(vehicleid);
+    FactionVehicleDeath(vehicleid);
     return 1;
 }
 
@@ -405,6 +432,8 @@ public OnPlayerDeath(playerid, killerid, WEAPON:reason)
 {
     #pragma unused killerid, reason
     if (gAuthed[playerid]) CancelJobShift(playerid);
+    FactionReturnVehicle(playerid);
+    gFactionDuty[playerid] = false;
     gInsideHouse[playerid] = 0;
     return 1;
 }
@@ -553,11 +582,12 @@ public OnPlayerCommandText(playerid, cmdtext[])
     if (HandleInventoryCommand(playerid, cmdtext)) return 1;
     if (HandleOrgManagementCommand(playerid, cmdtext)) return 1;
     if (HandleOrganizationCommand(playerid, cmdtext)) return 1;
+    if (HandleFactionCommand(playerid, cmdtext)) return 1;
     if (!strcmp(cmdtext, "/help", true))
     {
         SendClientMessage(playerid, C_ORANGE, "VELTOR RP | Commands");
         SendClientMessage(playerid, C_WHITE, "/stats /jobs /job 1-3 /jobgps /work /workstatus /cancelwork");
-        SendClientMessage(playerid, C_WHITE, "/garage /bank /houses /inventory /org /oc message");
+        SendClientMessage(playerid, C_WHITE, "/garage /bank /houses /inventory /org /factions /finfo /fduty");
         return 1;
     }
     if (!strcmp(cmdtext, "/stats", true))
