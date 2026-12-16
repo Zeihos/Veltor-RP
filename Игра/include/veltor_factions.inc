@@ -152,9 +152,9 @@ stock FactionVehicleDeath(vehicleid)
     return 1;
 }
 
-stock FactionCheckVehicleEntry(playerid, PLAYER_STATE:state)
+stock FactionCheckVehicleEntry(playerid, PLAYER_STATE:newstate)
 {
-    if (state!=PLAYER_STATE_DRIVER && state!=PLAYER_STATE_PASSENGER)
+    if (newstate!=PLAYER_STATE_DRIVER && newstate!=PLAYER_STATE_PASSENGER)
         return 1;
     new vehicleid=GetPlayerVehicleID(playerid);
     new owner=FactionVehicleOwner(vehicleid);
